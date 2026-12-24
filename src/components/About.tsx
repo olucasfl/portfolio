@@ -31,7 +31,7 @@ export default function About() {
       <div className="wrap about">
         <div className="portraits">
           <div className="porthole" data-tilt>
-            <Reveal className="round" base="/me/studio.webp" hidden="/me/original.webp" alt={t(['Lucas Farias de terno', 'Lucas Farias in a suit'])} />
+            <Reveal className="round" base="/me/studio.webp" hidden="/me/orbita.webp" alt={t(['Lucas Farias de terno', 'Lucas Farias in a suit'])} />
             <span className="orbit-ring" aria-hidden="true"><i /></span>
           </div>
           <div className="snapshot" data-tilt>
