@@ -1,6 +1,5 @@
 import type { PointerEvent } from 'react';
 import { useI18n } from '../i18n';
-import { finePointer } from '../state';
 
 const follow = (e: PointerEvent<HTMLElement>) => {
   const b = e.currentTarget.getBoundingClientRect();
@@ -34,7 +33,6 @@ export default function About() {
           </div>
           <div className="snapshot" data-tilt>
             <Reveal className="card" base="/me/casaco.webp" hidden="/me/paris.webp" alt={t(['Lucas Farias sorrindo', 'Lucas Farias smiling'])} />
-            <p>{finePointer ? t(['passe o mouse: estúdio → Paris', 'hover: studio → Paris']) : t(['toque: estúdio → Paris', 'tap: studio → Paris'])}</p>
           </div>
         </div>
 

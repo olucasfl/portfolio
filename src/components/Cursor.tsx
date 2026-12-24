@@ -1,23 +1,11 @@
 import { useEffect, useRef } from 'react';
-import { useI18n } from '../i18n';
 import { finePointer, pointer, reducedMotion } from '../state';
-import type { L } from '../content';
-
-const labels: Record<string, L> = {
-  drag: ['arraste', 'drag'],
-  open: ['abrir', 'open'],
-  reveal: ['revelar', 'reveal'],
-};
 
 /** Mira com um anel que abraça botões e um rastro de faíscas. */
 export default function Cursor() {
   const ring = useRef<HTMLDivElement>(null);
   const dot = useRef<HTMLDivElement>(null);
-  const tag = useRef<HTMLSpanElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
-  const { t } = useI18n();
-  const tr = useRef(t);
-  tr.current = t;
 
   useEffect(() => {
     if (!finePointer) return;
@@ -67,7 +55,6 @@ export default function Cursor() {
       s.opacity = pointer.active ? '1' : '0';
       dot.current!.style.transform = `translate(${pointer.x}px, ${pointer.y}px)`;
       dot.current!.style.opacity = pointer.active && !small && !kind ? '1' : '0';
-      tag.current!.textContent = !small && kind && labels[kind] ? tr.current(labels[kind]) : '';
 
       // faíscas
       const speed = Math.hypot(pointer.x - last.x, pointer.y - last.y);
@@ -100,7 +87,7 @@ export default function Cursor() {
   return (
     <div aria-hidden="true">
       <canvas ref={canvas} className="sparks" />
-      <div ref={ring} className="ring"><i /><i /><i /><i /><span ref={tag} /></div>
+      <div ref={ring} className="ring"><i /><i /><i /><i /></div>
       <div ref={dot} className="dot" />
     </div>
   );

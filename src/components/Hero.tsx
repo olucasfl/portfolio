@@ -91,11 +91,6 @@ export default function Hero() {
       </div>
 
       <div className="hud wrap">
-        <p>
-          {finePointer
-            ? t(['Arraste o planeta e os metais · passe o mouse no espaço para revelar · segure para ampliar', 'Drag the planet and the metals · move over space to reveal · hold to widen'])
-            : t(['Arraste o planeta para girar · role para avançar', 'Swipe the planet to spin it · scroll to fly'])}
-        </p>
         <p>{junior ? t(['Desenvolvedor Júnior · Unimed JP', 'Junior Developer · Unimed JP']) : t(['Estagiário na Unimed JP · Júnior em jan/2027', 'Intern at Unimed JP · Junior from Jan 2027'])}</p>
       </div>
     </section>
