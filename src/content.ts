@@ -55,8 +55,6 @@ export const projects: Project[] = [
     gallery: ['slide1', 'slide2', 'slide3'].map((n) => `/projects/oratio/${n}.webp`),
     links: [
       { label: live, url: 'https://oratio-phi.vercel.app/' },
-      { label: code, url: gh + 'oratio' },
-      { label: ['API', 'API'], url: gh + 'oratio-api' },
     ],
   },
   {
