@@ -61,7 +61,7 @@ export const projects: Project[] = [
   },
   {
     id: 'weekly', group: 'personal', name: ['Weekly', 'Weekly'],
-    kicker: ['Agenda pessoal', 'Personal planner'],
+    kicker: ['Agenda pessoal · feito sozinho', 'Personal planner · built solo'],
     text: [
       'Um planejador semanal com várias ferramentas do dia a dia, com conta própria e dados sincronizados na nuvem.',
       'A weekly planner with everyday tools, user accounts and data synced to the cloud.',
@@ -77,7 +77,7 @@ export const projects: Project[] = [
   },
   {
     id: 'pulse', group: 'personal', name: ['Pulse', 'Pulse'],
-    kicker: ['Portal personalizado', 'Personalized portal'],
+    kicker: ['Portal personalizado · feito sozinho', 'Personalized portal · built solo'],
     text: [
       'Vídeos, podcasts e notícias num briefing diário, ajustado ao seu perfil a partir de perguntas iniciais.',
       'Videos, podcasts and news in a daily briefing, tuned to your profile from a few starting questions.',
@@ -93,7 +93,7 @@ export const projects: Project[] = [
   },
   {
     id: 'nocap', group: 'personal', name: ['NoCap', 'NoCap'],
-    kicker: ['Jogos multiplayer', 'Multiplayer games'],
+    kicker: ['Jogos multiplayer · feito sozinho', 'Multiplayer games · built solo'],
     text: [
       'Um app de jogos para jogar com a galera: salas por código, desafios diários, ranking e jogos em 3D.',
       'A games app to play with friends: rooms by code, daily challenges, rankings and 3D games.',
@@ -110,14 +110,11 @@ export const projects: Project[] = [
   {
     id: 'pmpb', group: 'college', name: ['Gestão de abrigos', 'Shelter management'],
     kicker: ['Fábrica de Software UNIPÊ · Polícia Militar da PB · 2025', 'UNIPÊ Software Factory · Paraíba Military Police · 2025'],
-    text: [
-      'Sistema para a Polícia Militar da Paraíba. Liderei a idealização e o back-end e apresentei a entrega aos líderes policiais.',
-      'A system for the Paraíba Military Police. I led the concept and the back-end, and presented the delivery to police leadership.',
-    ],
+    text: ['Sistema de gestão de abrigos para a Polícia Militar da Paraíba, entregue para uso.', 'Shelter management system for the Paraíba Military Police, delivered for use.'],
     points: [
-      ['Liderança do back-end e da organização da ideia', 'Led the back-end and shaped the idea'],
-      ['Apoio no front-end e no banco de dados', 'Supported front-end and database work'],
-      ['Do levantamento de requisitos à entrega, em equipe', 'From requirements to delivery, as a team'],
+      ['Idealizei o sistema e liderei a equipe no back-end', 'Conceived the system and led the back-end work'],
+      ['Escrevi boa parte do back-end, em dupla', 'Wrote much of the back-end, paired with another developer'],
+      ['Apoiei front-end e banco de dados e apresentei à polícia', 'Supported front-end and database, and presented to the police'],
     ],
     stack: ['Python', 'Django'],
     links: [{ label: ['Ver a apresentação', 'See the presentation'], url: 'https://www.linkedin.com/feed/update/urn:li:activity:7409188815661125632/' }],
@@ -125,23 +122,23 @@ export const projects: Project[] = [
   {
     id: 'colabora', group: 'unimed', name: ['Colabora', 'Colabora'],
     kicker: ['2.000+ colaboradores', '2,000+ employees'],
-    text: ['Sistema de bem-estar corporativo da Unimed João Pessoa.', 'Corporate wellness system at Unimed João Pessoa.'],
+    text: ['Colaboradores fazem check-ins no app e são acompanhados por profissionais de saúde.', 'Employees check in on the app and are followed by health professionals.'],
     points: [
-      ['API REST em Java e Spring Boot', 'REST API in Java and Spring Boot'],
-      ['Clean Architecture, SOLID e tratamento de exceções', 'Clean Architecture, SOLID and exception handling'],
-      ['Funcionalidades centrais e ideias de UX', 'Core features and UX suggestions'],
+      ['Desenvolvimento da API em Java com Spring Boot', 'Built the API in Java with Spring Boot'],
+      ['Testes unitários', 'Unit tests'],
+      ['Consumo de diferentes bancos de dados na mesma aplicação', 'Consumed several databases within one application'],
     ],
     stack: ['Java', 'Spring Boot'],
     links: [],
   },
   {
     id: 'integra', group: 'unimed', name: ['Integra Unimed JP', 'Integra Unimed JP'],
-    kicker: ['Desenvolvido sozinho, ponta a ponta', 'Built solo, end to end'],
-    text: ['Três sistemas internos unificados em uma única plataforma.', 'Three internal systems unified into a single platform.'],
+    kicker: ['Feito sozinho, ponta a ponta', 'Built solo, end to end'],
+    text: ['Unifiquei sistemas antigos e separados em uma plataforma só.', 'Unified old, separate systems into a single platform.'],
     points: [
-      ['Painel de acesso por área', 'Access control by department'],
-      ['Cadastro facial integrado às catracas', 'Face enrolment integrated with turnstiles'],
-      ['PostgreSQL e Oracle na mesma aplicação', 'PostgreSQL and Oracle in the same application'],
+      ['Menos telas para tarefas parecidas', 'Fewer screens for similar tasks'],
+      ['Front-end em React e back-end em Spring Boot', 'React front-end and Spring Boot back-end'],
+      ['Entregue e em uso', 'Delivered and in use'],
     ],
     stack: ['React', 'Spring Boot', 'PostgreSQL', 'Oracle'],
     links: [],

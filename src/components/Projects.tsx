@@ -13,8 +13,8 @@ function Blueprint({ id }: { id: string }) {
   const { t } = useI18n();
   const flows: Record<string, { from: string[]; core: string; to: string[] }> = {
     pmpb: { from: [t(['Cadastro', 'Records']), t(['Equipe', 'Staff']), t(['Rotinas', 'Routines'])], core: 'Django', to: [t(['Abrigo', 'Shelter']), 'PMPB'] },
-    colabora: { from: ['Web', t(['Regras', 'Rules']), 'SOLID'], core: 'Spring API', to: [t(['Bem-estar', 'Wellness']), '2000+'] },
-    integra: { from: [t(['Sistema 1', 'System 1']), t(['Sistema 2', 'System 2']), t(['Sistema 3', 'System 3'])], core: 'Integra', to: [t(['Catracas', 'Turnstiles']), t(['Relatórios', 'Reports'])] },
+    colabora: { from: ['App', 'Check-ins', t(['Saúde', 'Health'])], core: 'Spring API', to: [t(['Testes', 'Tests']), t(['Bancos', 'Databases'])] },
+    integra: { from: [t(['Sistema 1', 'System 1']), t(['Sistema 2', 'System 2']), t(['Sistema 3', 'System 3'])], core: 'Integra', to: ['React', 'Spring Boot'] },
   };
   const f = flows[id];
   const node = (x: number, y: number, label: string, key: string) => (
