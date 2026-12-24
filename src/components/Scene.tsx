@@ -3,6 +3,7 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Environment, Lightformer } from '@react-three/drei';
 import * as THREE from 'three';
 import { pointer, reducedMotion } from '../state';
+import { Chip, Database, HitArea, Keycap, Laptop, Rocket, Satellite, SLIDES, type Fx, type Screen } from './Gadgets';
 
 /** Onde o planeta fica em cada seção: [x, y, z, escala] */
 const STATIONS: [string, number, number, number, number][] = [
@@ -59,25 +60,6 @@ const metals = {
 type Metal = keyof typeof metals;
 const Mat = ({ m }: { m: Metal }) => <meshPhysicalMaterial {...metals[m]} clearcoat={1} clearcoatRoughness={0.15} />;
 
-/** Peças soltas que o visitante pode empurrar, agarrar e arremessar. x e y em fração da tela. */
-const PIECES: { geo: 'knot' | 'ico' | 'capsule' | 'box' | 'glass' | 'torus'; m: Metal; x: number; y: number; z: number; s: number }[] = [
-  { geo: 'knot', m: 'chrome', x: 0.06, y: 0.7, z: 0.6, s: 0.36 },
-  { geo: 'ico', m: 'gold', x: 0.9, y: 0.74, z: 1, s: 0.38 },
-  { geo: 'capsule', m: 'copper', x: 0.93, y: -0.6, z: -0.4, s: 0.3 },
-  { geo: 'box', m: 'orange', x: 0.06, y: -0.78, z: 0.4, s: 0.34 },
-  { geo: 'glass', m: 'chrome', x: 0.3, y: -0.82, z: 1.4, s: 0.27 },
-  { geo: 'torus', m: 'graphite', x: -0.14, y: 0.78, z: -1, s: 0.42 },
-];
-
-function Geometry({ geo }: { geo: (typeof PIECES)[number]['geo'] }) {
-  if (geo === 'knot') return <torusKnotGeometry args={[0.7, 0.26, 128, 24]} />;
-  if (geo === 'ico') return <icosahedronGeometry args={[1, 0]} />;
-  if (geo === 'capsule') return <capsuleGeometry args={[0.45, 1.1, 12, 24]} />;
-  if (geo === 'box') return <boxGeometry args={[1.3, 1.3, 1.3]} />;
-  if (geo === 'torus') return <torusGeometry args={[0.8, 0.28, 32, 64]} />;
-  return <sphereGeometry args={[1, 48, 48]} />;
-}
-
 /** Ponto redondo e macio para estrelas e poeira. */
 function dotTexture() {
   const c = document.createElement('canvas');
@@ -89,6 +71,20 @@ function dotTexture() {
   return new THREE.CanvasTexture(c);
 }
 
+type Kind = 'laptop' | 'satellite' | 'chip' | 'key' | 'rocket' | 'db';
+/**
+ * Objetos que o visitante agarra, arremessa e clica.
+ * at / narrow: posição em fração da tela (no celular, sem `narrow` o objeto não aparece).
+ */
+const PIECES: { kind: Kind; at: [number, number, number]; narrow?: [number, number]; s: number; hit: number; rest: [number, number, number] }[] = [
+  { kind: 'laptop', at: [0.07, -0.6, 1.2], narrow: [-0.42, 0.3], s: 0.44, hit: 1.55, rest: [0.12, -0.42, 0.03] },
+  { kind: 'satellite', at: [0.04, 0.68, 0.4], narrow: [-0.55, 0.7], s: 0.33, hit: 1.5, rest: [0.25, -0.35, 0.22] },
+  { kind: 'chip', at: [0.88, 0.68, 0.8], narrow: [0.74, 0.12], s: 0.38, hit: 1.15, rest: [-0.3, -0.45, 0.12] },
+  { kind: 'key', at: [0.44, -0.74, 1], s: 0.38, hit: 1.1, rest: [0.05, -0.55, 0.08] },
+  { kind: 'rocket', at: [0.84, -0.52, 0.2], narrow: [0.2, 0.15], s: 0.45, hit: 1.2, rest: [0.1, -0.3, -0.62] },
+  { kind: 'db', at: [-0.3, 0.76, -0.4], s: 0.42, hit: 1.05, rest: [0.1, 0, -0.16] },
+];
+
 function World() {
   const { camera, size } = useThree();
   const planet = useRef<THREE.Group>(null);
@@ -96,7 +92,12 @@ function World() {
   const hit = useRef<THREE.Mesh>(null);
   const moons = useRef<THREE.Group>(null);
   const stars = useRef<THREE.Points>(null);
-  const pieces = useRef<(THREE.Mesh | null)[]>([]);
+  const pieces = useRef<(THREE.Group | null)[]>([]);
+  const fx = useRef<Fx[]>(PIECES.map(() => ({ fx: 0, speed: 0, over: false })));
+  const screen = useRef<Screen>({ slide: 0, skip: 0 }).current;
+  const focus = useRef(false);
+  const veil = useRef<THREE.Mesh>(null);
+  const press = useRef({ x: 0, y: 0, t: 0, id: -2 });
   const textures = useMemo(planetTextures, []);
   const round = useMemo(dotTexture, []);
   const { gl } = useThree();
@@ -134,19 +135,49 @@ function World() {
   const pick = () => {
     tmp.ndc.set(pointer.nx, pointer.ny);
     ray.setFromCamera(tmp.ndc, camera);
-    const targets = [hit.current!, ...(pieces.current.filter(Boolean) as THREE.Mesh[])].filter((o) => o.visible);
-    const first = ray.intersectObjects(targets, false)[0];
-    if (!first) return null;
-    return first.object === hit.current ? -1 : pieces.current.indexOf(first.object as THREE.Mesh);
+    const groups = pieces.current.filter((g): g is THREE.Group => !!g && g.visible);
+    const hits = ray.intersectObjects([hit.current!, ...groups], true);
+    for (const h of hits) {
+      if (h.object === hit.current) return -1;
+      if (!h.object.userData.hit) continue;
+      const k = pieces.current.indexOf(h.object.parent as THREE.Group);
+      if (k >= 0) return k;
+    }
+    return null;
+  };
+
+  const setFocus = (on: boolean) => {
+    focus.current = on;
+    screen.slide = on ? 1 : 0;
+    document.body.classList.toggle('focus', on);
+  };
+
+  /** Clique (sem arrastar): cada objeto faz a sua coisa. */
+  const activate = (k: number) => {
+    const kind = PIECES[k].kind;
+    if (kind === 'laptop') return setFocus(true);
+    fx.current[k].fx = 1;
+    if (kind === 'key') screen.skip += 24;
+    if (kind === 'rocket') motion.current[k].v.y = 0.12;
   };
 
   useEffect(() => {
     const down = (e: PointerEvent) => {
-      if (!playable(e.target as Element)) return;
+      if (focus.current) {
+        if ((e.target as Element).closest('a,button,[data-solid]')) return;
+        e.preventDefault();
+      } else if (!playable(e.target as Element)) return;
       pointer.nx = (e.clientX / innerWidth) * 2 - 1;
       pointer.ny = -(e.clientY / innerHeight) * 2 + 1;
+      if (focus.current) {
+        // dentro do foco: clicar no notebook passa a tela, clicar fora fecha
+        if (pick() === 0) screen.slide = (screen.slide + 1) % SLIDES;
+        else setFocus(false);
+        return;
+      }
       const id = pick();
       if (id === null) return;
+      press.current = { x: e.clientX, y: e.clientY, t: e.timeStamp, id };
       e.preventDefault();
       drag.current = { id, lx: e.clientX, ly: e.clientY };
       document.body.classList.add('dragging');
@@ -157,12 +188,26 @@ function World() {
       if (d.id === -1) vel.current = { x: (e.clientX - d.lx) * 0.006, y: (e.clientY - d.ly) * 0.004 };
       d.lx = e.clientX; d.ly = e.clientY;
     };
-    const up = () => { drag.current = null; document.body.classList.remove('dragging'); };
+    const up = (e: PointerEvent) => {
+      const p = press.current;
+      if (drag.current && p.id >= 0 && e.type === 'pointerup' && e.timeStamp - p.t < 600 && Math.hypot(e.clientX - p.x, e.clientY - p.y) < 8) activate(p.id);
+      drag.current = null;
+      document.body.classList.remove('dragging');
+    };
+    const close = () => focus.current && setFocus(false);
+    const key = (e: KeyboardEvent) => e.key === 'Escape' && close();
+    addEventListener('keydown', key);
+    addEventListener('wheel', close, { passive: true });
+    addEventListener('closefocus', close);
     addEventListener('pointerdown', down);
     addEventListener('pointermove', move);
     addEventListener('pointerup', up);
     addEventListener('pointercancel', up);
     return () => {
+      removeEventListener('keydown', key);
+      removeEventListener('wheel', close);
+      removeEventListener('closefocus', close);
+      document.body.classList.remove('focus');
       removeEventListener('pointerdown', down);
       removeEventListener('pointermove', move);
       removeEventListener('pointerup', up);
@@ -201,7 +246,8 @@ function World() {
     const end = document.getElementById('contato');
     const near = end ? THREE.MathUtils.smoothstep(scrollY + vh - end.offsetTop, vh * 0.35, vh) : 0;
     const light = Math.max(1 - THREE.MathUtils.smoothstep(scrollY / vh, 0.15, 0.85) * 0.62, 0.38 + near * 0.5);
-    gl.domElement.style.opacity = light.toFixed(3);
+    gl.domElement.style.opacity = focus.current ? '1' : light.toFixed(3);
+    if (focus.current && hero < 0.6) setFocus(false);
 
     // rotação com inércia
     const v = vel.current;
@@ -232,43 +278,70 @@ function World() {
       stars.current!.rotation.z = time * 0.006;
     }
 
-    // peças soltas
+    // objetos soltos
     const view = state.viewport.getCurrentViewport(camera, tmp.b.set(0, 0, 0));
     tmp.ndc.set(pointer.nx, pointer.ny);
     ray.setFromCamera(tmp.ndc, camera);
     PIECES.forEach((p, k) => {
-      const mesh = pieces.current[k];
-      if (!mesh) return;
-      const m = motion.current[k];
-      const depth = (9 - p.z) / 9;
+      const obj = pieces.current[k];
+      if (!obj) return;
+      const m = motion.current[k], f = fx.current[k];
+      f.fx = Math.max(0, f.fx - 0.012 * dt);
+      const focused = focus.current && p.kind === 'laptop';
+      const [px, py] = narrow ? p.narrow ?? p.at : p.at;
+      const depth = (9 - p.at[2]) / 9;
       const home = tmp.a.set(
-        (p.x * view.width / 2) * depth,
-        (p.y * view.height / 2) * depth + Math.sin(time * 0.8 + k * 1.7) * 0.12 + (1 - hero) * (p.y > 0 ? 6 : -6),
-        p.z,
+        (px * view.width / 2) * depth,
+        (py * view.height / 2) * depth + Math.sin(time * 0.8 + k * 1.7) * 0.1 + (1 - hero) * (py > 0 ? 6 : -6),
+        p.at[2],
       );
-      if (!m.placed) { mesh.position.copy(home).multiplyScalar(2.4); m.placed = true; }
-      mesh.visible = hero > 0.02 && !(narrow && p.y < 0); // no celular nada cobre os botões
-      tmp.plane.set(tmp.b.set(0, 0, 1), -mesh.position.z);
+      if (!m.placed) { obj.position.copy(home).multiplyScalar(2.4); m.placed = true; }
+      obj.visible = hero > 0.02 && !(narrow && !p.narrow);
+
+      tmp.plane.set(tmp.b.set(0, 0, 1), -obj.position.z);
       const cursor = ray.ray.intersectPlane(tmp.plane, tmp.c);
-      if (drag.current?.id === k && cursor) {
-        m.v.subVectors(cursor, mesh.position).multiplyScalar(0.35);
-        mesh.position.addScaledVector(m.v, dt);
+      let size3d = p.s * (narrow ? 0.66 : 1);
+      if (focused) {
+        const front = camera.position.z - 4.6;
+        obj.position.lerp(tmp.b.set(camera.position.x * 0.5, camera.position.y * 0.5 - 0.14, front), 0.12 * dt);
+        size3d = Math.min(1.1, (4.6 * 0.728 * (size.width / size.height) * 0.86) / 3.1) * 0.93;
+        m.v.set(0, 0, 0);
+      } else if (drag.current?.id === k && cursor) {
+        m.v.subVectors(cursor, obj.position).multiplyScalar(0.35);
+        m.v.z = (p.at[2] - obj.position.z) * 0.2;
+        obj.position.addScaledVector(m.v, dt);
       } else {
-        m.v.addScaledVector(tmp.b.subVectors(home, mesh.position), 0.008 * dt);
-        if (cursor && pointer.active) {
-          const dist = mesh.position.distanceTo(cursor);
-          if (dist < 1.2 && dist > p.s * 1.1) m.v.addScaledVector(tmp.b.subVectors(mesh.position, cursor).normalize(), (1.2 - dist) * 0.012 * dt);
+        if (p.kind === 'rocket' && f.fx > 0.35) {
+          // decolagem: sai por cima e volta por baixo
+          m.v.y += 0.012 * dt;
+          if (obj.position.y > view.height / 2 + 1.4) { obj.position.y = -view.height / 2 - 1.4; m.v.y = 0.2; f.fx = 0.34; }
+        } else {
+          m.v.addScaledVector(tmp.b.subVectors(home, obj.position), 0.008 * dt);
+          m.v.multiplyScalar(Math.pow(0.92, dt));
         }
-        m.v.multiplyScalar(Math.pow(0.94, dt));
-        mesh.position.addScaledVector(m.v, dt);
+        obj.position.addScaledVector(m.v, dt);
       }
-      const speed = m.v.length();
-      mesh.rotation.x += (0.004 + speed * 0.5) * dt * (reducedMotion ? 0 : 1);
-      mesh.rotation.y += (0.006 + speed * 0.3) * dt * (reducedMotion ? 0 : 1);
-      mesh.scale.setScalar(p.s * (narrow ? 0.6 : 1));
+      f.speed = m.v.length();
+      // ficam de frente, balançando de leve e inclinando com o movimento
+      const rx = focused ? 0.06 - pointer.ny * 0.06 : p.rest[0] + Math.sin(time * 0.6 + k) * 0.1 - m.v.y * 1.2 - (f.over ? pointer.ny * 0.2 : 0);
+      const ry = focused ? pointer.nx * 0.08 : p.rest[1] + Math.sin(time * 0.45 + k * 2) * 0.28 + m.v.x * 2;
+      const rz = focused ? 0 : p.rest[2] + (p.kind === 'rocket' && f.fx > 0.35 ? -p.rest[2] : -m.v.x * 1.2);
+      obj.rotation.x = THREE.MathUtils.lerp(obj.rotation.x, rx, 0.1 * dt);
+      obj.rotation.y = THREE.MathUtils.lerp(obj.rotation.y, ry, 0.1 * dt);
+      obj.rotation.z = THREE.MathUtils.lerp(obj.rotation.z, rz, 0.1 * dt);
+      const target = size3d * (f.over && !focused ? 1.12 : 1);
+      obj.scale.setScalar(THREE.MathUtils.lerp(obj.scale.x, target, 0.12 * dt));
     });
 
+    // cortina escura atrás do notebook em foco
+    const mat = veil.current!.material as THREE.MeshBasicMaterial;
+    mat.opacity = THREE.MathUtils.lerp(mat.opacity, focus.current ? 0.88 : 0, 0.12 * dt);
+    veil.current!.visible = mat.opacity > 0.01;
+    veil.current!.position.set(camera.position.x, camera.position.y, camera.position.z - 6.6);
+    veil.current!.quaternion.copy(camera.quaternion);
+
     const over = drag.current ? drag.current.id : pointer.active && playable(document.elementFromPoint(pointer.x, pointer.y)) ? pick() : null;
+    fx.current.forEach((f, k) => { f.over = over === k; });
     if (over === null) delete document.body.dataset.grab;
     else document.body.dataset.grab = 'drag';
   });
@@ -291,20 +364,26 @@ function World() {
           <pointsMaterial color="#ffb27d" map={round} size={0.028} transparent opacity={0.7} depthWrite={false} />
         </points>
         <group ref={moons}>
-          <mesh><sphereGeometry args={[0.2, 48, 48]} /><Mat m="chrome" /></mesh>
-          <mesh><octahedronGeometry args={[0.17]} /><Mat m="gold" /></mesh>
-          <mesh><sphereGeometry args={[0.11, 32, 32]} /><Mat m="copper" /></mesh>
+          <mesh><sphereGeometry args={[0.17, 40, 40]} /><meshStandardMaterial color="#a9a7a2" map={textures.rough} bumpMap={textures.rough} bumpScale={3} roughness={0.95} /></mesh>
         </group>
       </group>
 
-      {PIECES.map((p, k) => (
-        <mesh key={k} ref={(el) => { pieces.current[k] = el; }}>
-          <Geometry geo={p.geo} />
-          {p.geo === 'glass'
-            ? <meshPhysicalMaterial color="#efe9df" metalness={0.08} roughness={0.12} clearcoat={1} clearcoatRoughness={0.04} sheen={0.6} sheenColor="#ffb08a" />
-            : <Mat m={p.m} />}
-        </mesh>
-      ))}
+      {PIECES.map((p, k) => {
+        const props = { state: fx.current[k] };
+        return (
+          <group key={p.kind} ref={(el) => { pieces.current[k] = el; }}>
+            <HitArea r={p.hit}>
+              {p.kind === 'laptop' ? <Laptop {...props} screen={screen} />
+                : p.kind === 'satellite' ? <Satellite {...props} />
+                : p.kind === 'chip' ? <Chip {...props} />
+                : p.kind === 'key' ? <Keycap {...props} />
+                : p.kind === 'rocket' ? <Rocket {...props} />
+                : <Database {...props} />}
+            </HitArea>
+          </group>
+        );
+      })}
+      <mesh ref={veil} visible={false}><planeGeometry args={[40, 24]} /><meshBasicMaterial color="#060608" transparent opacity={0} depthWrite={false} /></mesh>
 
       <points ref={stars}>
         <bufferGeometry>

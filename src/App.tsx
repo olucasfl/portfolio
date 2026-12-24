@@ -44,6 +44,7 @@ function Page() {
         <Journey />
         <Contact />
       </main>
+      <button type="button" className="focus-close" aria-label={lang === 'pt' ? 'Fechar' : 'Close'} onClick={() => dispatchEvent(new Event('closefocus'))}>×</button>
       <Cursor />
     </div>
   );
