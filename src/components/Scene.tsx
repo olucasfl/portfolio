@@ -3,7 +3,7 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Environment, Lightformer } from '@react-three/drei';
 import * as THREE from 'three';
 import { pointer, reducedMotion } from '../state';
-import { Chip, Database, HitArea, Keycap, Laptop, Rocket, Satellite, SLIDES, type Fx, type Screen } from './Gadgets';
+import { Chip, HitArea, Keycap, Laptop, Rocket, Satellite, SLIDES, type Fx, type Screen } from './Gadgets';
 
 /** Onde o planeta fica em cada seção: [x, y, z, escala] */
 const STATIONS: [string, number, number, number, number][] = [
@@ -71,18 +71,23 @@ function dotTexture() {
   return new THREE.CanvasTexture(c);
 }
 
-type Kind = 'laptop' | 'satellite' | 'chip' | 'key' | 'rocket' | 'db';
+type Kind = 'laptop' | 'satellite' | 'chip' | 'key' | 'rocket';
+type Point = [number, number];
 /**
  * Objetos que o visitante agarra, arremessa e clica.
  * at / narrow: posição em fração da tela (no celular, sem `narrow` o objeto não aparece).
+ * route: por onde o objeto viaja nas outras seções (sobre, tecnologias, projetos, trajetória, contato),
+ * pelas margens, para não cobrir o texto. Sem `route`, fica na abertura.
  */
-const PIECES: { kind: Kind; at: [number, number, number]; narrow?: [number, number]; s: number; hit: number; rest: [number, number, number] }[] = [
-  { kind: 'laptop', at: [0.07, -0.6, 1.2], narrow: [-0.42, 0.3], s: 0.44, hit: 1.55, rest: [0.12, -0.42, 0.03] },
+const PIECES: { kind: Kind; at: [number, number, number]; narrow?: Point; s: number; hit: number; rest: [number, number, number]; route?: Point[] }[] = [
+  { kind: 'laptop', at: [0.07, -0.6, 1.2], narrow: [-0.42, 0.3], s: 0.44, hit: 1.55, rest: [0.12, -0.42, 0.03],
+    route: [[0.88, -0.66], [-0.92, 0.3], [0.89, 0.42], [-0.86, -0.45], [-0.7, 0.05]] },
   { kind: 'satellite', at: [0.04, 0.68, 0.4], narrow: [-0.55, 0.7], s: 0.33, hit: 1.5, rest: [0.25, -0.35, 0.22] },
-  { kind: 'chip', at: [0.88, 0.68, 0.8], narrow: [0.74, 0.12], s: 0.38, hit: 1.15, rest: [-0.3, -0.45, 0.12] },
-  { kind: 'key', at: [0.44, -0.74, 1], s: 0.38, hit: 1.1, rest: [0.05, -0.55, 0.08] },
+  { kind: 'chip', at: [0.88, 0.68, 0.8], narrow: [0.74, 0.12], s: 0.38, hit: 1.15, rest: [-0.3, -0.45, 0.12],
+    route: [[-0.93, 0.52], [0.92, -0.5], [-0.93, -0.3], [0.82, -0.62], [0.72, 0.28]] },
+  { kind: 'key', at: [0.44, -0.74, 1], s: 0.38, hit: 1.1, rest: [0.05, -0.55, 0.08],
+    route: [[0.93, 0.5], [0.93, 0.56], [-0.93, 0.6], [0.74, 0.34], [-0.62, -0.5]] },
   { kind: 'rocket', at: [0.84, -0.52, 0.2], narrow: [0.2, 0.15], s: 0.45, hit: 1.2, rest: [0.1, -0.3, -0.62] },
-  { kind: 'db', at: [-0.3, 0.76, -0.4], s: 0.42, hit: 1.05, rest: [0.1, 0, -0.16] },
 ];
 
 function World() {
@@ -97,10 +102,10 @@ function World() {
   const screen = useRef<Screen>({ slide: 0, skip: 0 }).current;
   const focus = useRef(false);
   const veil = useRef<THREE.Mesh>(null);
+  const shade = useRef<THREE.Mesh>(null);
   const press = useRef({ x: 0, y: 0, t: 0, id: -2 });
   const textures = useMemo(planetTextures, []);
   const round = useMemo(dotTexture, []);
-  const { gl } = useThree();
   const ray = useMemo(() => new THREE.Raycaster(), []);
   const drag = useRef<{ id: number; lx: number; ly: number } | null>(null); // id -1 = planeta
   const vel = useRef({ x: 0.0022, y: 0 });
@@ -128,9 +133,6 @@ function World() {
     return pos;
   }, []);
 
-  /** Só dá para pegar coisas onde a cena está em destaque: abertura e contato. */
-  const playable = (el: Element | null) => !!el && !el.closest('a,button,input,[data-solid],footer') && !!el.closest('#inicio,#contato');
-
   /** O que está sob o cursor: -1 planeta, 0..n peça, null nada */
   const pick = () => {
     tmp.ndc.set(pointer.nx, pointer.ny);
@@ -144,6 +146,14 @@ function World() {
       if (k >= 0) return k;
     }
     return null;
+  };
+
+  /** O que dá para pegar no ponto do cursor. Conteúdo clicável sempre tem prioridade. */
+  const grabbable = (el: Element | null) => {
+    if (!el || el.closest('a,button,input,[data-solid],[data-tilt],[data-cursor],footer,.blueprint')) return null;
+    const k = pick();
+    // o planeta só se pega onde ele está em destaque: abertura e contato
+    return k === -1 && !el.closest('#inicio,#contato') ? null : k;
   };
 
   const setFocus = (on: boolean) => {
@@ -166,7 +176,7 @@ function World() {
       if (focus.current) {
         if ((e.target as Element).closest('a,button,[data-solid]')) return;
         e.preventDefault();
-      } else if (!playable(e.target as Element)) return;
+      }
       pointer.nx = (e.clientX / innerWidth) * 2 - 1;
       pointer.ny = -(e.clientY / innerHeight) * 2 + 1;
       if (focus.current) {
@@ -175,7 +185,7 @@ function World() {
         else setFocus(false);
         return;
       }
-      const id = pick();
+      const id = grabbable(e.target as Element);
       if (id === null) return;
       press.current = { x: e.clientX, y: e.clientY, t: e.timeStamp, id };
       e.preventDefault();
@@ -246,8 +256,9 @@ function World() {
     const end = document.getElementById('contato');
     const near = end ? THREE.MathUtils.smoothstep(scrollY + vh - end.offsetTop, vh * 0.35, vh) : 0;
     const light = Math.max(1 - THREE.MathUtils.smoothstep(scrollY / vh, 0.15, 0.85) * 0.62, 0.38 + near * 0.5);
-    gl.domElement.style.opacity = focus.current ? '1' : light.toFixed(3);
-    if (focus.current && hero < 0.6) setFocus(false);
+    const dim = shade.current!.material as THREE.MeshBasicMaterial;
+    dim.opacity = 1 - light;
+    shade.current!.visible = dim.opacity > 0.01;
 
     // rotação com inércia
     const v = vel.current;
@@ -288,19 +299,33 @@ function World() {
       const m = motion.current[k], f = fx.current[k];
       f.fx = Math.max(0, f.fx - 0.012 * dt);
       const focused = focus.current && p.kind === 'laptop';
-      const [px, py] = narrow ? p.narrow ?? p.at : p.at;
+      let [px, py]: number[] = narrow ? p.narrow ?? p.at : p.at;
+      if (p.route) {
+        const stop = (n: number): number[] => {
+          if (n === 0) return narrow ? p.narrow ?? p.at : p.at;
+          const [x, y] = p.route![n - 1];
+          return [narrow ? Math.sign(x) * 0.93 : x, y];
+        };
+        // fica parado na margem e só atravessa quando a próxima seção está chegando
+        const go = THREE.MathUtils.smoothstep(mid, centers[i + 1] - vh * 0.85, centers[i + 1]);
+        const from = stop(i), to = stop(i + 1);
+        px = THREE.MathUtils.lerp(from[0], to[0], go);
+        py = THREE.MathUtils.lerp(from[1], to[1], go);
+      }
+      const away = p.route ? 0 : 1 - hero;
+      const travelled = p.route ? 1 - hero : 0;
       const depth = (9 - p.at[2]) / 9;
       const home = tmp.a.set(
         (px * view.width / 2) * depth,
-        (py * view.height / 2) * depth + Math.sin(time * 0.8 + k * 1.7) * 0.1 + (1 - hero) * (py > 0 ? 6 : -6),
+        (py * view.height / 2) * depth + Math.sin(time * 0.8 + k * 1.7) * (0.1 + travelled * 0.08) + away * (py > 0 ? 6 : -6),
         p.at[2],
       );
       if (!m.placed) { obj.position.copy(home).multiplyScalar(2.4); m.placed = true; }
-      obj.visible = hero > 0.02 && !(narrow && !p.narrow);
+      obj.visible = (!!p.route || hero > 0.02) && !(narrow && !p.narrow);
 
       tmp.plane.set(tmp.b.set(0, 0, 1), -obj.position.z);
       const cursor = ray.ray.intersectPlane(tmp.plane, tmp.c);
-      let size3d = p.s * (narrow ? 0.66 : 1);
+      let size3d = p.s * (narrow ? 0.66 - travelled * 0.2 : 1 - travelled * 0.3);
       if (focused) {
         const front = camera.position.z - 4.6;
         obj.position.lerp(tmp.b.set(camera.position.x * 0.5, camera.position.y * 0.5 - 0.14, front), 0.12 * dt);
@@ -340,7 +365,7 @@ function World() {
     veil.current!.position.set(camera.position.x, camera.position.y, camera.position.z - 6.6);
     veil.current!.quaternion.copy(camera.quaternion);
 
-    const over = drag.current ? drag.current.id : pointer.active && playable(document.elementFromPoint(pointer.x, pointer.y)) ? pick() : null;
+    const over = drag.current ? drag.current.id : pointer.active ? grabbable(document.elementFromPoint(pointer.x, pointer.y)) : null;
     fx.current.forEach((f, k) => { f.over = over === k; });
     if (over === null) delete document.body.dataset.grab;
     else document.body.dataset.grab = 'drag';
@@ -377,12 +402,12 @@ function World() {
                 : p.kind === 'satellite' ? <Satellite {...props} />
                 : p.kind === 'chip' ? <Chip {...props} />
                 : p.kind === 'key' ? <Keycap {...props} />
-                : p.kind === 'rocket' ? <Rocket {...props} />
-                : <Database {...props} />}
+                : <Rocket {...props} />}
             </HitArea>
           </group>
         );
       })}
+      <mesh ref={shade} position={[0, 0, -1.2]} visible={false}><planeGeometry args={[60, 40]} /><meshBasicMaterial color="#08080a" transparent opacity={0} depthWrite={false} /></mesh>
       <mesh ref={veil} visible={false}><planeGeometry args={[40, 24]} /><meshBasicMaterial color="#060608" transparent opacity={0} depthWrite={false} /></mesh>
 
       <points ref={stars}>

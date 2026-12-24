@@ -254,37 +254,6 @@ export function Rocket({ state }: Props) {
   );
 }
 
-/* ---------- banco de dados ---------- */
-
-export function Database({ state }: Props) {
-  const disks = useRef<(THREE.Group | null)[]>([]);
-  const leds = useRef<(THREE.Mesh | null)[]>([]);
-  useFrame(({ clock }) => {
-    const spread = Math.sin((1 - state.fx) * Math.PI) * (state.fx > 0 ? 1 : 0);
-    disks.current.forEach((d, i) => {
-      if (!d) return;
-      d.position.y = (i - 1) * (0.5 + spread * 0.42 + (state.over ? 0.06 : 0));
-      d.rotation.y = spread * (i - 1) * 2.4 + (i - 1) * 0.12;
-    });
-    leds.current.forEach((l, i) => { if (l) l.visible = state.fx > 0 || Math.sin(clock.elapsedTime * 3 + i * 1.9) > -0.4; });
-  });
-  return (
-    <group rotation={[0.28, 0, 0]}>
-      {[0, 1, 2].map((i) => (
-        <group key={i} ref={(g) => { disks.current[i] = g; }}>
-          <mesh><cylinderGeometry args={[0.72, 0.72, 0.4, 56]} /><Metal color="#e4e7ec" rough={0.1} /></mesh>
-          <mesh position={[0, 0.205, 0]} rotation={[Math.PI / 2, 0, 0]}><torusGeometry args={[0.66, 0.025, 12, 64]} /><Metal color="#8e929a" /></mesh>
-          {[-0.3, 0, 0.3].map((a, k) => (
-            <mesh key={a} ref={(m) => { leds.current[i * 3 + k] = m; }} position={[Math.sin(a) * 0.73, 0, Math.cos(a) * 0.73]}>
-              <sphereGeometry args={[0.045, 12, 12]} /><Glow color="#ff6a1f" />
-            </mesh>
-          ))}
-        </group>
-      ))}
-    </group>
-  );
-}
-
 /** Área de clique maior que o desenho, para ser fácil de pegar. */
 export function HitArea({ r, children }: { r: number; children: ReactNode }) {
   const ref = useRef<THREE.Mesh>(null);
