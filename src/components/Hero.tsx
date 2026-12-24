@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { contact, juniorSince, skills } from '../content';
 import { useI18n } from '../i18n';
 import { finePointer, pointer } from '../state';
+import { startJourney } from '../useMotion';
 import Split from './Split';
 
 /** Constelação escondida no espaço: [x%, y%, índice da tecnologia] */
@@ -27,11 +28,13 @@ const NOTES: [number, number, string, string][] = [
 export default function Hero() {
   const { t } = useI18n();
   const root = useRef<HTMLElement>(null);
+  const secret = useRef<HTMLDivElement>(null);
+  const lens = useRef<HTMLDivElement>(null);
   const junior = Date.now() >= juniorSince.getTime();
 
   // a lente segue o cursor; sem mouse, ela passeia sozinha
   useEffect(() => {
-    let raf = 0, x = innerWidth * 0.72, y = innerHeight * 0.3, r = 0, held = false;
+    let raf = 0, x = innerWidth * 0.72, y = innerHeight * 0.3, r = 0, held = false, last = '';
     const down = () => (held = true), up = () => (held = false);
     addEventListener('pointerdown', down);
     addEventListener('pointerup', up);
@@ -45,10 +48,16 @@ export default function Hero() {
         x += (tx - x) * 0.14; y += (ty - y) * 0.14;
         const tr = auto ? 120 : !pointer.active ? 0 : document.body.classList.contains('dragging') ? 110 : held ? 460 : 220;
         r += (tr - r) * 0.09;
-        el.style.setProperty('--lx', `${x}px`);
-        el.style.setProperty('--ly', `${y}px`);
-        el.style.setProperty('--lr', `${r}px`);
-        el.style.setProperty('--shine', `${(x / b.width) * 100}%`);
+        const next = `${x.toFixed(0)},${y.toFixed(0)},${r.toFixed(0)}`;
+        if (next !== last) {
+          last = next;
+          // escreve só nas duas camadas da lente, sem recalcular a seção inteira
+          for (const layer of [secret.current!, lens.current!]) {
+            layer.style.setProperty('--lx', `${x.toFixed(0)}px`);
+            layer.style.setProperty('--ly', `${y.toFixed(0)}px`);
+            layer.style.setProperty('--lr', `${r.toFixed(0)}px`);
+          }
+        }
       }
       raf = requestAnimationFrame(tick);
     };
@@ -58,7 +67,7 @@ export default function Hero() {
 
   return (
     <section id="inicio" className="hero" ref={root}>
-      <div className="secret" aria-hidden="true">
+      <div ref={secret} className="secret" aria-hidden="true">
         {NOTES.map(([x, y, pt, en]) => <code key={en} style={{ left: `${x}%`, top: `${y}%` }}>{t([pt, en])}</code>)}
         <svg viewBox="0 0 100 100" preserveAspectRatio="none">
           {LINKS.map(([a, b]) => <line key={`${a}-${b}`} x1={STARS[a][0]} y1={STARS[a][1]} x2={STARS[b][0]} y2={STARS[b][1]} />)}
@@ -70,7 +79,7 @@ export default function Hero() {
           </span>
         ))}
       </div>
-      <div className="lens" aria-hidden="true" />
+      <div ref={lens} className="lens" aria-hidden="true" />
 
       <div className="hero-copy wrap">
         <p className="hero-kicker">{t(['Desenvolvedor Full Stack · João Pessoa, PB', 'Full Stack Developer · João Pessoa, Brazil'])}</p>
@@ -85,7 +94,7 @@ export default function Hero() {
           ])}
         </p>
         <div className="actions">
-          <a className="btn primary" href="#projetos" data-magnet>{t(['Iniciar viagem', 'Start the journey'])}</a>
+          <button type="button" className="btn primary" onClick={startJourney} data-magnet>{t(['Iniciar viagem', 'Start the journey'])}</button>
           <a className="btn" href={contact.github} target="_blank" rel="noreferrer" data-magnet>GitHub</a>
         </div>
       </div>

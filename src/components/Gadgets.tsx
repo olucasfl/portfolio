@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { RoundedBox } from '@react-three/drei';
 import * as THREE from 'three';
 
 /** Estado de cada objeto, atualizado pela cena. fx vai de 1 a 0 depois de um clique. */
-export interface Fx { fx: number; speed: number; over: boolean }
+export interface Fx { fx: number; speed: number; over: boolean; visible?: boolean }
 type Props = { state: Fx };
 
 const Metal = ({ color, rough = 0.2, metal = 1 }: { color: string; rough?: number; metal?: number }) => (
@@ -24,6 +24,20 @@ function canvasTexture(w: number, h: number, paint?: (c: CanvasRenderingContext2
 }
 
 /* ---------- notebook ---------- */
+
+function Keys({ at, color }: { at: (readonly [number, number])[]; color: string }) {
+  const ref = useRef<THREE.InstancedMesh>(null);
+  useLayoutEffect(() => {
+    const m = new THREE.Matrix4();
+    at.forEach(([x, z], i) => ref.current!.setMatrixAt(i, m.makeTranslation(x, 0.08, z)));
+    ref.current!.instanceMatrix.needsUpdate = true;
+  }, [at]);
+  return (
+    <instancedMesh ref={ref} args={[undefined, undefined, at.length]} frustumCulled={false}>
+      <boxGeometry args={[0.18, 0.035, 0.15]} /><Metal color={color} rough={0.45} />
+    </instancedMesh>
+  );
+}
 
 const CODE: string[][] = [
   ['@RestController', '@RequestMapping("/projetos")', 'class ProjetoController {', '  private final ProjetoService service;', '', '  @GetMapping', '  List<Projeto> listar() {', '    return service.listar();', '  }', '}'],
@@ -51,14 +65,15 @@ export function Laptop({ state, screen }: Props & { screen: Screen }) {
     const t = typing.current, now = clock.elapsedTime;
     const full = CODE[t.file].join('\n');
     if (screen.skip) { t.chars += screen.skip; screen.skip = 0; }
-    if (now > t.next) {
-      t.next = now + 0.045;
-      t.chars += 1;
+    // fora da tela não desenha nem reenvia a textura
+    if (state.visible !== false && now > t.next) {
+      t.next = now + 0.09;
+      t.chars += 2;
       if (t.chars > full.length + 50) { t.chars = 0; t.file = (t.file + 1) % CODE.length; }
     }
     const img = images[screen.slide - 1];
     const key = screen.slide ? `${screen.slide}-${img?.complete}` : `c${t.file}-${Math.min(t.chars, full.length)}`;
-    if (key !== t.drawn) {
+    if (state.visible !== false && key !== t.drawn) {
       t.drawn = key;
       ctx.fillStyle = '#0d0d11'; ctx.fillRect(0, 0, 1024, 640);
       if (screen.slide && img?.complete && img.naturalWidth) {
@@ -94,9 +109,8 @@ export function Laptop({ state, screen }: Props & { screen: Screen }) {
     <group position={[0, -0.55, 0]}>
       <group rotation={[0.12, 0, 0]}>
         <RoundedBox args={[3.1, 0.13, 2]} radius={0.05}><Metal color="#b9bdc4" rough={0.3} /></RoundedBox>
-        {keys.map(([x, z], i) => (
-          <mesh key={i} position={[x, 0.08, z]}><boxGeometry args={[0.18, 0.035, 0.15]} /><Metal color={i % 17 === 5 ? '#ff5a1f' : '#2a2a30'} rough={0.45} /></mesh>
-        ))}
+        <Keys at={keys.filter((_, i) => i % 17 !== 5)} color="#2a2a30" />
+        <Keys at={keys.filter((_, i) => i % 17 === 5)} color="#ff5a1f" />
         <mesh position={[0, 0.07, 0.68]}><boxGeometry args={[0.9, 0.012, 0.5]} /><Metal color="#8e929a" rough={0.25} /></mesh>
         <group ref={lid} position={[0, 0.07, -0.98]} rotation={[-0.16, 0, 0]}>
           <RoundedBox args={[3.1, 2.02, 0.09]} radius={0.04} position={[0, 1.01, 0]}><Metal color="#b9bdc4" rough={0.3} /></RoundedBox>
@@ -157,44 +171,6 @@ export function Satellite({ state }: Props) {
           <torusGeometry args={[0.5, 0.012, 8, 64]} /><meshBasicMaterial color="#ff8a4a" transparent depthWrite={false} toneMapped={false} />
         </mesh>
       ))}
-    </group>
-  );
-}
-
-/* ---------- chip ---------- */
-
-export function Chip({ state }: Props) {
-  const top = useMemo(() => canvasTexture(256, 256, (c) => {
-    c.fillStyle = '#17171b'; c.fillRect(0, 0, 256, 256);
-    c.strokeStyle = '#ff7a2f'; c.lineWidth = 4;
-    c.strokeRect(46, 46, 164, 164);
-    for (let i = 0; i < 4; i++) {
-      const v = 70 + i * 39;
-      c.beginPath(); c.moveTo(v, 46); c.lineTo(v, 18); c.moveTo(v, 210); c.lineTo(v, 238); c.moveTo(46, v); c.lineTo(18, v); c.moveTo(210, v); c.lineTo(238, v); c.stroke();
-    }
-    c.fillStyle = '#f4f3ef'; c.font = '700 70px system-ui'; c.textAlign = 'center'; c.fillText('LF', 128, 150);
-  }).tex, []);
-  const glow = useRef<THREE.MeshBasicMaterial>(null);
-  const pulse = useRef<THREE.LineSegments>(null);
-  const square = useMemo(() => new THREE.EdgesGeometry(new THREE.PlaneGeometry(1.7, 1.7)), []);
-  useFrame(({ clock }) => {
-    glow.current!.opacity = 0.18 + Math.sin(clock.elapsedTime * 2) * 0.08 + state.fx * 0.8;
-    const p = 1 - state.fx;
-    pulse.current!.visible = state.fx > 0;
-    pulse.current!.scale.setScalar(1 + p * 1.6);
-    (pulse.current!.material as THREE.LineBasicMaterial).opacity = state.fx;
-  });
-  return (
-    <group rotation={[0, 0, 0]}>
-      <RoundedBox args={[1.5, 1.5, 0.26]} radius={0.05}><Metal color="#2c2c33" rough={0.35} /></RoundedBox>
-      <mesh position={[0, 0, 0.135]}><planeGeometry args={[1.2, 1.2]} /><meshStandardMaterial map={top} emissive="#ffffff" emissiveMap={top} emissiveIntensity={0.5} roughness={0.3} metalness={0.5} /></mesh>
-      <mesh position={[0, 0, -0.15]}><planeGeometry args={[1.9, 1.9]} /><meshBasicMaterial ref={glow} color="#ff5a1f" transparent depthWrite={false} toneMapped={false} /></mesh>
-      {[0, 1, 2, 3].map((side) => (
-        <group key={side} rotation={[0, 0, (side * Math.PI) / 2]}>
-          {[-0.54, -0.27, 0, 0.27, 0.54].map((x) => <mesh key={x} position={[x, 0.9, 0]}><boxGeometry args={[0.11, 0.32, 0.07]} /><Metal color="#ffc46b" rough={0.18} /></mesh>)}
-        </group>
-      ))}
-      <lineSegments ref={pulse} geometry={square} visible={false}><lineBasicMaterial color="#ffb27d" transparent /></lineSegments>
     </group>
   );
 }

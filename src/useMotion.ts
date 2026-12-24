@@ -6,6 +6,15 @@ import { finePointer, reducedMotion } from './state';
 
 gsap.registerPlugin(ScrollTrigger);
 
+let scroller: Lenis | null = null;
+
+/** "Iniciar viagem": desliza devagar até a primeira parada, sem pular seções. */
+export function startJourney() {
+  const first = document.getElementById('sobre')!;
+  if (scroller) scroller.scrollTo(first, { duration: 2.2, easing: (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2) });
+  else first.scrollIntoView();
+}
+
 /** Rolagem suave, inclinação 3D, botões magnéticos e entradas ligadas ao scroll. */
 export function useMotion(deps: unknown[]) {
   const lenis = useRef<Lenis | null>(null);
@@ -14,11 +23,12 @@ export function useMotion(deps: unknown[]) {
     if (!reducedMotion) {
       const l = new Lenis({ anchors: true, lerp: 0.1 });
       lenis.current = l;
+      scroller = l;
       l.on('scroll', ScrollTrigger.update);
       const raf = (time: number) => l.raf(time * 1000);
       gsap.ticker.add(raf);
       gsap.ticker.lagSmoothing(0);
-      return () => { gsap.ticker.remove(raf); l.destroy(); };
+      return () => { gsap.ticker.remove(raf); l.destroy(); scroller = null; };
     }
   }, []);
 

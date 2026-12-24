@@ -33,28 +33,46 @@ export default function Cursor() {
     addEventListener('pointerdown', onDown);
     addEventListener('pointerup', onUp);
 
+    let hit: HTMLElement | null = null, seen = '', age = 0, box: DOMRect | null = null, radius = 10, drawn = false;
+    let painted = '', dotted = '';
+
     const tick = () => {
-      const el = pointer.active ? (document.elementFromPoint(pointer.x, pointer.y) as HTMLElement | null) : null;
-      const hit = el?.closest<HTMLElement>('a,button,[data-cursor]') ?? null;
+      // só consulta o DOM quando o cursor ou a página se mexem
+      const key = `${pointer.x | 0},${pointer.y | 0},${scrollY | 0},${down}`;
+      if (pointer.active && (key !== seen || ++age > 10)) {
+        seen = key; age = 0;
+        const el = document.elementFromPoint(pointer.x, pointer.y) as HTMLElement | null;
+        hit = el?.closest<HTMLElement>('a,button,[data-cursor]') ?? null;
+        box = hit ? hit.getBoundingClientRect() : null;
+        radius = hit ? parseFloat(getComputedStyle(hit).borderRadius) + 5 || 10 : 10;
+      }
       const kind = hit?.dataset.cursor ?? (hit ? '' : document.body.dataset.grab ?? '');
       let tx = pointer.x, ty = pointer.y, tw = 36, th = 36, rad = 18;
-      const small = hit && !hit.dataset.cursor && hit.offsetWidth < 320 && hit.offsetHeight < 90;
+      const small = hit && box && !hit.dataset.cursor && box.width < 320 && box.height < 90;
       if (small) {
-        const b = hit.getBoundingClientRect();
+        const b = box!;
         tx = b.left + b.width / 2; ty = b.top + b.height / 2; tw = b.width + 10; th = b.height + 10;
-        rad = Math.min(parseFloat(getComputedStyle(hit).borderRadius) + 5 || 10, th / 2);
+        rad = Math.min(radius, th / 2);
       } else if (kind) { tw = th = 78; rad = 39; }
       if (down) { tw *= 0.85; th *= 0.85; }
 
       const k = reducedMotion ? 1 : 0.22;
       r.x += (tx - r.x) * k; r.y += (ty - r.y) * k;
       r.w += (tw - r.w) * k; r.h += (th - r.h) * k; r.rad += (rad - r.rad) * k;
-      const s = ring.current!.style;
-      s.transform = `translate(${r.x - r.w / 2}px, ${r.y - r.h / 2}px)`;
-      s.width = `${r.w}px`; s.height = `${r.h}px`; s.borderRadius = `${r.rad}px`;
-      s.opacity = pointer.active ? '1' : '0';
-      dot.current!.style.transform = `translate(${pointer.x}px, ${pointer.y}px)`;
-      dot.current!.style.opacity = pointer.active && !small && !kind ? '1' : '0';
+      const next = `${(r.x - r.w / 2).toFixed(1)},${(r.y - r.h / 2).toFixed(1)},${r.w.toFixed(1)},${r.h.toFixed(1)},${r.rad.toFixed(1)},${pointer.active}`;
+      if (next !== painted) {
+        painted = next;
+        const s = ring.current!.style;
+        s.transform = `translate(${r.x - r.w / 2}px, ${r.y - r.h / 2}px)`;
+        s.width = `${r.w}px`; s.height = `${r.h}px`; s.borderRadius = `${r.rad}px`;
+        s.opacity = pointer.active ? '1' : '0';
+      }
+      const spot = `${pointer.x},${pointer.y},${pointer.active && !small && !kind}`;
+      if (spot !== dotted) {
+        dotted = spot;
+        dot.current!.style.transform = `translate(${pointer.x}px, ${pointer.y}px)`;
+        dot.current!.style.opacity = pointer.active && !small && !kind ? '1' : '0';
+      }
 
       // faíscas
       const speed = Math.hypot(pointer.x - last.x, pointer.y - last.y);
@@ -62,7 +80,8 @@ export default function Cursor() {
         sparks.push({ x: pointer.x, y: pointer.y, vx: (Math.random() - 0.5) * 1.6, vy: (Math.random() - 0.5) * 1.6, life: 1 });
       }
       last = { x: pointer.x, y: pointer.y };
-      ctx.clearRect(0, 0, innerWidth, innerHeight);
+      if (drawn) ctx.clearRect(0, 0, innerWidth, innerHeight);
+      drawn = sparks.length > 0;
       for (let i = sparks.length - 1; i >= 0; i--) {
         const p = sparks[i];
         p.x += p.vx; p.y += p.vy; p.vy += 0.04; p.life -= 0.028;

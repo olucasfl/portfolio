@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { Environment, Lightformer } from '@react-three/drei';
+import { Environment, Lightformer, PerformanceMonitor } from '@react-three/drei';
 import * as THREE from 'three';
 import { pointer, reducedMotion } from '../state';
-import { Chip, HitArea, Keycap, Laptop, Rocket, Satellite, SLIDES, type Fx, type Screen } from './Gadgets';
+import { HitArea, Keycap, Laptop, Rocket, Satellite, SLIDES, type Fx, type Screen } from './Gadgets';
 
 /** Onde o planeta fica em cada seção: [x, y, z, escala] */
 const STATIONS: [string, number, number, number, number][] = [
@@ -71,30 +71,23 @@ function dotTexture() {
   return new THREE.CanvasTexture(c);
 }
 
-type Kind = 'laptop' | 'satellite' | 'chip' | 'key' | 'rocket';
-type Point = [number, number];
+type Kind = 'laptop' | 'satellite' | 'key' | 'rocket';
 /**
- * Objetos que o visitante agarra, arremessa e clica.
+ * Objetos da abertura, que o visitante agarra, arremessa e clica.
  * at / narrow: posição em fração da tela (no celular, sem `narrow` o objeto não aparece).
- * route: por onde o objeto viaja nas outras seções (sobre, tecnologias, projetos, trajetória, contato),
- * pelas margens, para não cobrir o texto. Sem `route`, fica na abertura.
+ * free: solto pela tela, bate nas bordas e é empurrado pelo cursor.
  */
-const PIECES: { kind: Kind; at: [number, number, number]; narrow?: Point; s: number; hit: number; rest: [number, number, number]; route?: Point[] }[] = [
-  { kind: 'laptop', at: [0.07, -0.6, 1.2], narrow: [-0.42, 0.3], s: 0.44, hit: 1.55, rest: [0.12, -0.42, 0.03],
-    route: [[0.88, -0.66], [-0.92, 0.3], [0.89, 0.42], [-0.86, -0.45], [-0.7, 0.05]] },
+const PIECES: { kind: Kind; at: [number, number, number]; narrow?: [number, number]; s: number; hit: number; rest: [number, number, number]; free?: boolean }[] = [
+  { kind: 'laptop', at: [0.07, -0.55, 2.3], narrow: [-0.42, 0.3], s: 0.39, hit: 1.55, rest: [0.12, -0.42, 0.03], free: true },
   { kind: 'satellite', at: [0.04, 0.68, 0.4], narrow: [-0.55, 0.7], s: 0.33, hit: 1.5, rest: [0.25, -0.35, 0.22] },
-  { kind: 'chip', at: [0.88, 0.68, 0.8], narrow: [0.74, 0.12], s: 0.38, hit: 1.15, rest: [-0.3, -0.45, 0.12],
-    route: [[-0.93, 0.52], [0.92, -0.5], [-0.93, -0.3], [0.82, -0.62], [0.72, 0.28]] },
-  { kind: 'key', at: [0.44, -0.74, 1], s: 0.38, hit: 1.1, rest: [0.05, -0.55, 0.08],
-    route: [[0.93, 0.5], [0.93, 0.56], [-0.93, 0.6], [0.74, 0.34], [-0.62, -0.5]] },
-  { kind: 'rocket', at: [0.84, -0.52, 0.2], narrow: [0.2, 0.15], s: 0.45, hit: 1.2, rest: [0.1, -0.3, -0.62] },
+  { kind: 'key', at: [0.44, -0.74, 1], s: 0.38, hit: 1.1, rest: [0.05, -0.55, 0.08] },
+  { kind: 'rocket', at: [0.84, -0.52, 0.2], narrow: [0.2, 0.24], s: 0.45, hit: 1.2, rest: [0.1, -0.3, -0.62] },
 ];
 
-function World() {
+function World({ onReady }: { onReady: () => void }) {
   const { camera, size } = useThree();
   const planet = useRef<THREE.Group>(null);
   const spin = useRef<THREE.Group>(null);
-  const hit = useRef<THREE.Mesh>(null);
   const moons = useRef<THREE.Group>(null);
   const stars = useRef<THREE.Points>(null);
   const pieces = useRef<(THREE.Group | null)[]>([]);
@@ -109,8 +102,35 @@ function World() {
   const ray = useMemo(() => new THREE.Raycaster(), []);
   const drag = useRef<{ id: number; lx: number; ly: number } | null>(null); // id -1 = planeta
   const vel = useRef({ x: 0.0022, y: 0 });
-  const motion = useRef(PIECES.map(() => ({ v: new THREE.Vector3(), placed: false })));
-  const tmp = useMemo(() => ({ a: new THREE.Vector3(), b: new THREE.Vector3(), plane: new THREE.Plane(), c: new THREE.Vector3(), ndc: new THREE.Vector2() }), []);
+  const motion = useRef(PIECES.map(() => ({ v: new THREE.Vector3(), placed: false, off: 0 })));
+  const tmp = useMemo(() => ({ a: new THREE.Vector3(), b: new THREE.Vector3(), plane: new THREE.Plane(), c: new THREE.Vector3(), ndc: new THREE.Vector2(), mouse: new THREE.Vector2(-9, -9), flick: new THREE.Vector2() }), []);
+
+  // posições das seções e o que há sob o cursor são lidos só quando mudam, não a cada quadro
+  const centers = useRef<number[]>([]);
+  const under = useRef<{ el: Element | null; key: string; age: number }>({ el: null, key: '', age: 0 });
+  useEffect(() => {
+    const measure = () => {
+      centers.current = STATIONS.map(([id]) => {
+        const el = document.getElementById(id);
+        return el ? el.offsetTop + Math.min(el.offsetHeight, innerHeight) / 2 : 0;
+      });
+    };
+    const ro = new ResizeObserver(measure);
+    ro.observe(document.body);
+    addEventListener('resize', measure);
+    measure();
+    return () => { ro.disconnect(); removeEventListener('resize', measure); };
+  }, []);
+
+  // compila os materiais antes de liberar a tela, para não engasgar no primeiro quadro
+  const { gl, scene } = useThree();
+  useEffect(() => {
+    let done = false;
+    const ready = () => { if (!done) { done = true; onReady(); } };
+    gl.compileAsync(scene, camera).then(ready, ready);
+    const id = setTimeout(ready, 4000);
+    return () => clearTimeout(id);
+  }, [gl, scene, camera, onReady]);
 
   const starData = useMemo(() => {
     const n = size.width < 700 ? 1400 : 3200;
@@ -137,15 +157,16 @@ function World() {
   const pick = () => {
     tmp.ndc.set(pointer.nx, pointer.ny);
     ray.setFromCamera(tmp.ndc, camera);
-    const groups = pieces.current.filter((g): g is THREE.Group => !!g && g.visible);
-    const hits = ray.intersectObjects([hit.current!, ...groups], true);
-    for (const h of hits) {
-      if (h.object === hit.current) return -1;
-      if (!h.object.userData.hit) continue;
-      const k = pieces.current.indexOf(h.object.parent as THREE.Group);
-      if (k >= 0) return k;
-    }
-    return null;
+    let found: number | null = null, best = Infinity;
+    const test = (id: number, center: THREE.Vector3, radius: number) => {
+      if (ray.ray.distanceSqToPoint(center) > radius * radius) return;
+      const d = ray.ray.origin.distanceTo(center) - radius;
+      if (d < best) { best = d; found = id; }
+    };
+    const g = planet.current!;
+    test(-1, g.position, 1.85 * g.scale.x);
+    pieces.current.forEach((o, k) => { if (o?.visible) test(k, o.position, PIECES[k].hit * o.scale.x); });
+    return found as number | null;
   };
 
   /** O que dá para pegar no ponto do cursor. Conteúdo clicável sempre tem prioridade. */
@@ -233,12 +254,10 @@ function World() {
     // posição do planeta: interpola entre as seções visíveis
     const mid = scrollY + vh / 2;
     let i = 0;
-    const centers = STATIONS.map(([id]) => {
-      const el = document.getElementById(id);
-      return el ? el.offsetTop + Math.min(el.offsetHeight, vh) / 2 : 0;
-    });
-    while (i < centers.length - 2 && mid > centers[i + 1]) i++;
-    const f = THREE.MathUtils.smoothstep((mid - centers[i]) / Math.max(1, centers[i + 1] - centers[i]), 0, 1);
+    const stops = centers.current;
+    if (stops.length < STATIONS.length) return;
+    while (i < stops.length - 2 && mid > stops[i + 1]) i++;
+    const f = THREE.MathUtils.smoothstep((mid - stops[i]) / Math.max(1, stops[i + 1] - stops[i]), 0, 1);
     const a = STATIONS[i], b = STATIONS[i + 1];
     const narrow = size.width / size.height < 0.9;
     const at = (k: 1 | 2 | 3 | 4) => THREE.MathUtils.lerp(a[k], b[k], f);
@@ -253,8 +272,7 @@ function World() {
     g.scale.setScalar(THREE.MathUtils.lerp(g.scale.x, at(4) * (narrow ? 0.56 : 1), ease));
 
     // a cena brilha na abertura e no contato; no meio recua para não disputar com o texto
-    const end = document.getElementById('contato');
-    const near = end ? THREE.MathUtils.smoothstep(scrollY + vh - end.offsetTop, vh * 0.35, vh) : 0;
+    const near = THREE.MathUtils.smoothstep(scrollY + vh - (stops[stops.length - 1] - vh / 2), vh * 0.35, vh);
     const light = Math.max(1 - THREE.MathUtils.smoothstep(scrollY / vh, 0.15, 0.85) * 0.62, 0.38 + near * 0.5);
     const dim = shade.current!.material as THREE.MeshBasicMaterial;
     dim.opacity = 1 - light;
@@ -289,8 +307,13 @@ function World() {
       stars.current!.rotation.z = time * 0.006;
     }
 
-    // objetos soltos
+    // objetos da abertura
     const view = state.viewport.getCurrentViewport(camera, tmp.b.set(0, 0, 0));
+    const scrolled = scrollY / vh;
+    // velocidade do cursor, para empurrar quem estiver no caminho
+    tmp.flick.set(pointer.nx - tmp.mouse.x, pointer.ny - tmp.mouse.y);
+    tmp.mouse.set(pointer.nx, pointer.ny);
+    if (!pointer.active || tmp.flick.lengthSq() > 0.5) tmp.flick.set(0, 0);
     tmp.ndc.set(pointer.nx, pointer.ny);
     ray.setFromCamera(tmp.ndc, camera);
     PIECES.forEach((p, k) => {
@@ -299,33 +322,24 @@ function World() {
       const m = motion.current[k], f = fx.current[k];
       f.fx = Math.max(0, f.fx - 0.012 * dt);
       const focused = focus.current && p.kind === 'laptop';
-      let [px, py]: number[] = narrow ? p.narrow ?? p.at : p.at;
-      if (p.route) {
-        const stop = (n: number): number[] => {
-          if (n === 0) return narrow ? p.narrow ?? p.at : p.at;
-          const [x, y] = p.route![n - 1];
-          return [narrow ? Math.sign(x) * 0.93 : x, y];
-        };
-        // fica parado na margem e só atravessa quando a próxima seção está chegando
-        const go = THREE.MathUtils.smoothstep(mid, centers[i + 1] - vh * 0.85, centers[i + 1]);
-        const from = stop(i), to = stop(i + 1);
-        px = THREE.MathUtils.lerp(from[0], to[0], go);
-        py = THREE.MathUtils.lerp(from[1], to[1], go);
-      }
-      const away = p.route ? 0 : 1 - hero;
-      const travelled = p.route ? 1 - hero : 0;
+      const [px, py] = narrow ? p.narrow ?? p.at : p.at;
       const depth = (9 - p.at[2]) / 9;
-      const home = tmp.a.set(
-        (px * view.width / 2) * depth,
-        (py * view.height / 2) * depth + Math.sin(time * 0.8 + k * 1.7) * (0.1 + travelled * 0.08) + away * (py > 0 ? 6 : -6),
-        p.at[2],
-      );
-      if (!m.placed) { obj.position.copy(home).multiplyScalar(2.4); m.placed = true; }
-      obj.visible = (!!p.route || hero > 0.02) && !(narrow && !p.narrow);
+      const halfW = (view.width / 2) * depth, halfH = (view.height / 2) * depth;
+      const home = tmp.a.set(px * halfW, py * halfH + Math.sin(time * 0.8 + k * 1.7) * 0.1, p.at[2]);
+      if (!m.placed) {
+        obj.position.copy(home).multiplyScalar(p.free ? 1 : 2.4);
+        if (p.free && !reducedMotion) m.v.set(0.011, 0.007, 0);
+        m.placed = true;
+      }
+      obj.visible = f.visible = (focused || scrolled < 0.98) && !(narrow && !p.narrow);
+      // a física acontece "dentro da abertura"; a rolagem leva o conjunto junto com a página
+      obj.position.y -= m.off;
+      m.off = focused ? 0 : scrolled * view.height * depth;
 
       tmp.plane.set(tmp.b.set(0, 0, 1), -obj.position.z);
       const cursor = ray.ray.intersectPlane(tmp.plane, tmp.c);
-      let size3d = p.s * (narrow ? 0.66 - travelled * 0.2 : 1 - travelled * 0.3);
+      if (cursor) cursor.y -= m.off;
+      let size3d = p.s * (narrow ? 0.66 : 1);
       if (focused) {
         const front = camera.position.z - 4.6;
         obj.position.lerp(tmp.b.set(camera.position.x * 0.5, camera.position.y * 0.5 - 0.14, front), 0.12 * dt);
@@ -335,6 +349,34 @@ function World() {
         m.v.subVectors(cursor, obj.position).multiplyScalar(0.35);
         m.v.z = (p.at[2] - obj.position.z) * 0.2;
         obj.position.addScaledVector(m.v, dt);
+      } else if (p.free) {
+        const radius = p.hit * size3d * 0.75;
+        if (cursor && pointer.active) {
+          // bater nele empurra; chegar devagar segura, para dar tempo de clicar
+          const reach = radius + 0.3;
+          const dx = obj.position.x - cursor.x, dy = obj.position.y - cursor.y, dist = Math.hypot(dx, dy) || 1;
+          if (dist < reach) {
+            const speed = Math.hypot(tmp.flick.x * halfW, tmp.flick.y * halfH) / Math.max(1, dt);
+            if (speed > 0.08) {
+              const hitBy = Math.min(speed, 0.6) * (1 - dist / reach);
+              m.v.x += (dx / dist) * hitBy * 0.35 + tmp.flick.x * halfW * 0.12;
+              m.v.y += (dy / dist) * hitBy * 0.35 + tmp.flick.y * halfH * 0.12;
+            } else m.v.multiplyScalar(Math.pow(0.86, dt));
+          }
+        }
+        const v = m.v.length();
+        if (v > 0.22) m.v.multiplyScalar(0.22 / v);
+        else if (v > 0.012) m.v.multiplyScalar(Math.pow(0.975, dt));
+        else if (v < 0.006 && !reducedMotion && !f.over) {
+          if (v < 0.0005) m.v.set(0.006, 0.004, 0); else m.v.multiplyScalar(1.04);
+        }
+        obj.position.addScaledVector(m.v, dt);
+        obj.position.z += (p.at[2] - obj.position.z) * 0.08 * dt;
+        // bordas da tela (o topo fica abaixo do menu)
+        const maxX = halfW - radius * 0.8, maxY = halfH - radius * 0.7 - (80 / vh) * view.height * depth, minY = -halfH + radius * 0.8;
+        if (Math.abs(obj.position.x) > maxX) { obj.position.x = Math.sign(obj.position.x) * maxX; m.v.x = -Math.sign(obj.position.x) * Math.abs(m.v.x) * 0.85; }
+        if (obj.position.y > maxY) { obj.position.y = maxY; m.v.y = -Math.abs(m.v.y) * 0.85; }
+        if (obj.position.y < minY) { obj.position.y = minY; m.v.y = Math.abs(m.v.y) * 0.85; }
       } else {
         if (p.kind === 'rocket' && f.fx > 0.35) {
           // decolagem: sai por cima e volta por baixo
@@ -346,11 +388,13 @@ function World() {
         }
         obj.position.addScaledVector(m.v, dt);
       }
+      obj.position.y += m.off;
       f.speed = m.v.length();
       // ficam de frente, balançando de leve e inclinando com o movimento
-      const rx = focused ? 0.06 - pointer.ny * 0.06 : p.rest[0] + Math.sin(time * 0.6 + k) * 0.1 - m.v.y * 1.2 - (f.over ? pointer.ny * 0.2 : 0);
-      const ry = focused ? pointer.nx * 0.08 : p.rest[1] + Math.sin(time * 0.45 + k * 2) * 0.28 + m.v.x * 2;
-      const rz = focused ? 0 : p.rest[2] + (p.kind === 'rocket' && f.fx > 0.35 ? -p.rest[2] : -m.v.x * 1.2);
+      const tilt = (n: number) => THREE.MathUtils.clamp(n, -0.7, 0.7);
+      const rx = focused ? 0.06 - pointer.ny * 0.06 : p.rest[0] + Math.sin(time * 0.6 + k) * 0.1 - tilt(m.v.y * 1.2) - (f.over ? pointer.ny * 0.2 : 0);
+      const ry = focused ? pointer.nx * 0.08 : p.rest[1] + Math.sin(time * 0.45 + k * 2) * 0.28 + tilt(m.v.x * 2) * (p.free ? 2 : 1);
+      const rz = focused ? 0 : p.rest[2] + (p.kind === 'rocket' && f.fx > 0.35 ? -p.rest[2] : -tilt(m.v.x * (p.free ? 2.6 : 1.2)));
       obj.rotation.x = THREE.MathUtils.lerp(obj.rotation.x, rx, 0.1 * dt);
       obj.rotation.y = THREE.MathUtils.lerp(obj.rotation.y, ry, 0.1 * dt);
       obj.rotation.z = THREE.MathUtils.lerp(obj.rotation.z, rz, 0.1 * dt);
@@ -365,17 +409,22 @@ function World() {
     veil.current!.position.set(camera.position.x, camera.position.y, camera.position.z - 6.6);
     veil.current!.quaternion.copy(camera.quaternion);
 
-    const over = drag.current ? drag.current.id : pointer.active ? grabbable(document.elementFromPoint(pointer.x, pointer.y)) : null;
+    const u = under.current, key = `${pointer.x | 0},${pointer.y | 0},${scrollY | 0}`;
+    if (pointer.active && (u.key !== key || ++u.age > 12)) { u.key = key; u.age = 0; u.el = document.elementFromPoint(pointer.x, pointer.y); }
+    const over = drag.current ? drag.current.id : pointer.active ? grabbable(u.el) : null;
     fx.current.forEach((f, k) => { f.over = over === k; });
-    if (over === null) delete document.body.dataset.grab;
-    else document.body.dataset.grab = 'drag';
+    const grab = over === null ? undefined : 'drag';
+    if (document.body.dataset.grab !== grab) {
+      if (grab) document.body.dataset.grab = grab;
+      else delete document.body.dataset.grab;
+    }
   });
 
   return (
     <>
       <group ref={planet} position={[2.5, 0, 0]}>
         <group ref={spin}>
-          <mesh ref={hit}>
+          <mesh>
             <sphereGeometry args={[1.85, 96, 96]} />
             <meshPhysicalMaterial map={textures.map} roughnessMap={textures.rough} bumpMap={textures.rough} bumpScale={1.4}
               metalness={0.66} roughness={0.62} clearcoat={0.6} clearcoatRoughness={0.22} />
@@ -400,7 +449,6 @@ function World() {
             <HitArea r={p.hit}>
               {p.kind === 'laptop' ? <Laptop {...props} screen={screen} />
                 : p.kind === 'satellite' ? <Satellite {...props} />
-                : p.kind === 'chip' ? <Chip {...props} />
                 : p.kind === 'key' ? <Keycap {...props} />
                 : <Rocket {...props} />}
             </HitArea>
@@ -438,15 +486,19 @@ function World() {
 }
 
 export default function Scene({ onReady }: { onReady: () => void }) {
+  const [sharp, setSharp] = useState(1.6);
+  const [live, setLive] = useState(false);
+  const ready = useCallback(() => { setLive(true); onReady(); }, [onReady]);
   return (
     <Canvas
       className="scene"
-      dpr={[1, 1.6]}
+      dpr={[1, sharp]}
       camera={{ position: [0, 0, 9], fov: 40 }}
       gl={{ antialias: true, powerPreference: 'high-performance' }}
-      onCreated={({ gl }) => { gl.setClearColor('#08080a'); requestAnimationFrame(onReady); }}
+      onCreated={({ gl }) => gl.setClearColor('#08080a')}
     >
-      <World />
+      {live && <PerformanceMonitor onDecline={() => setSharp(1.15)} />}
+      <World onReady={ready} />
     </Canvas>
   );
 }
