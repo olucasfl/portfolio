@@ -31,7 +31,7 @@ export default function Nav() {
   return (
     <header className={`nav${active === 'inicio' ? '' : ' solid'}`} data-solid>
       <a className="brand" href="#inicio" aria-label="Lucas Farias">
-        <span className="brand-mark" aria-hidden="true" />
+        <img className="brand-mark" src="/logo-mark.svg" alt="" width="34" height="34" />
         <span>Lucas Farias</span>
       </a>
       <nav className={open ? 'open' : ''} id="menu">

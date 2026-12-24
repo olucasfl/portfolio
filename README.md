@@ -27,5 +27,6 @@ Importe este repositório na Vercel. O preset **Vite** já é detectado (build `
 - Imagens: `public/projects` e `public/me`.
 - Cores e materiais: variáveis no topo de `src/styles.css`.
 - Cena 3D: `src/components/Scene.tsx`.
+- Logo e ícones: `public/favicon.svg`, `public/logo-mark.svg` e os PNGs ao lado. O site também é instalável (PWA).
 
 Logos das tecnologias: [Devicon](https://devicon.dev) (licença MIT em `public/icons`).
