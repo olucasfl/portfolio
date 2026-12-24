@@ -71,8 +71,8 @@ export const projects: Project[] = [
       ['Tipos compartilhados entre front e API', 'Types shared between web and API'],
     ],
     stack: ['React', 'Fastify', 'TypeScript', 'PWA'],
-    image: '/projects/weekly/slide1.webp',
-    gallery: ['slide1', 'slide2'].map((n) => `/projects/weekly/${n}.webp`),
+    image: '/projects/weekly/login.webp',
+    gallery: ['login', 'slide1', 'slide2'].map((n) => `/projects/weekly/${n}.webp`),
     links: [{ label: live, url: 'https://weekly-mu-one.vercel.app/' }, { label: code, url: gh + 'weekly' }],
   },
   {
@@ -88,8 +88,8 @@ export const projects: Project[] = [
       ['Servidor MCP para conectar com IA', 'MCP server to plug into AI tools'],
     ],
     stack: ['Next.js', 'TypeScript', 'Supabase', 'MCP'],
-    image: '/projects/pulse/slide1.webp',
-    gallery: ['slide1', 'slide2'].map((n) => `/projects/pulse/${n}.webp`),
+    image: '/projects/pulse/login.webp',
+    gallery: ['login', 'slide1', 'slide2'].map((n) => `/projects/pulse/${n}.webp`),
     links: [{ label: live, url: 'https://pulse-delta-liart-61.vercel.app/' }, { label: code, url: gh + 'pulse' }],
   },
   {
