@@ -87,7 +87,8 @@ export const projects: Project[] = [
       ['Servidor MCP para conectar com IA', 'MCP server to plug into AI tools'],
     ],
     stack: ['Next.js', 'TypeScript', 'Supabase', 'MCP'],
-    image: '/projects/pulse.webp',
+    image: '/projects/pulse/slide1.webp',
+    gallery: ['slide1', 'slide2'].map((n) => `/projects/pulse/${n}.webp`),
     links: [{ label: live, url: 'https://pulse-delta-liart-61.vercel.app/' }, { label: code, url: gh + 'pulse' }],
   },
   {
