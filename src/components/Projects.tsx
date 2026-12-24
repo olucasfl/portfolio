@@ -58,6 +58,7 @@ function Card({ p, index }: { p: Project; index: number }) {
         )}
       </div>
       <div className="info">
+        {p.logo && <img className="client" src={p.logo} alt={t(['Brasão da Polícia Militar da Paraíba', 'Paraíba Military Police crest'])} width={223} height={240} loading="lazy" />}
         <span className="num" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
         <p className="kicker">{t(p.kicker)}</p>
         <h3>{t(p.name)}</h3>

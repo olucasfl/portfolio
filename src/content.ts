@@ -30,6 +30,7 @@ export interface Project {
   stack: string[];
   image?: string;
   gallery?: string[];
+  logo?: string; // brasão ou marca do cliente, ao lado do nome
   links: { label: L; url: string }[];
 }
 
@@ -109,7 +110,7 @@ export const projects: Project[] = [
     links: [{ label: live, url: 'https://nocap-app-roan.vercel.app/' }, { label: code, url: gh + 'nocap-app' }],
   },
   {
-    id: 'pmpb', group: 'college', name: ['Gestão de abrigos', 'Shelter management'],
+    id: 'pmpb', logo: '/projects/pmpb.webp', group: 'college', name: ['Gestão de abrigos', 'Shelter management'],
     kicker: ['Fábrica de Software UNIPÊ · Polícia Militar da PB · 2025', 'UNIPÊ Software Factory · Paraíba Military Police · 2025'],
     text: ['Sistema de gestão de abrigos para a Polícia Militar da Paraíba, entregue para uso.', 'Shelter management system for the Paraíba Military Police, delivered for use.'],
     points: [
