@@ -48,7 +48,7 @@ const SHOTS: [string, string][] = [
   ['Oratio', '/projects/oratio/slide1.webp'],
   ['Weekly', '/projects/weekly/slide1.webp'],
   ['Pulse', '/projects/pulse/slide1.webp'],
-  ['NoCap', '/projects/nocap.webp'],
+  ['NoCap', '/projects/nocap/slide1.webp'],
 ];
 export const SLIDES = SHOTS.length + 1;
 

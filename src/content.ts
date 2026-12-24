@@ -104,7 +104,8 @@ export const projects: Project[] = [
       ['Monorepo com front, API e pacotes compartilhados', 'Monorepo with web, API and shared packages'],
     ],
     stack: ['React', 'NestJS', 'Supabase', 'Turborepo'],
-    image: '/projects/nocap.webp',
+    image: '/projects/nocap/slide1.webp',
+    gallery: ['slide1', 'slide2', 'slide3', 'slide4'].map((n) => `/projects/nocap/${n}.webp`),
     links: [{ label: live, url: 'https://nocap-app-roan.vercel.app/' }, { label: code, url: gh + 'nocap-app' }],
   },
   {
