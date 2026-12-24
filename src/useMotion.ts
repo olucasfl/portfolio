@@ -74,7 +74,6 @@ export function useMotion(deps: unknown[]) {
       });
       gsap.fromTo('[data-words] span', { opacity: 0.16 }, { opacity: 1, stagger: 0.1, ease: 'none', scrollTrigger: { trigger: '[data-words]', start: 'top 85%', end: 'bottom 55%', scrub: true } });
       gsap.utils.toArray<HTMLElement>('.project').forEach((el) => {
-        gsap.from(el.querySelector('.media'), { clipPath: 'inset(18% 12% 18% 12% round 40px)', scale: 0.92, ease: 'none', scrollTrigger: { trigger: el, start: 'top 95%', end: 'top 35%', scrub: true } });
         gsap.from(el.querySelectorAll('.info > *'), { x: 40, opacity: 0, stagger: 0.07, duration: 0.7, ease: 'power3.out', scrollTrigger: { trigger: el, start: 'top 72%' } });
       });
       gsap.utils.toArray<HTMLElement>('[data-count]').forEach((el) => {
@@ -85,6 +84,27 @@ export function useMotion(deps: unknown[]) {
       gsap.fromTo('.trail i', { scaleY: 0 }, { scaleY: 1, ease: 'none', scrollTrigger: { trigger: '.timeline', start: 'top 70%', end: 'bottom 60%', scrub: true } });
     });
     ScrollTrigger.refresh();
-    return () => ctx.revert();
+
+    // a imagem do projeto entra uma vez quando aparece e termina inteira, qualquer que seja a rolagem
+    const appear = new IntersectionObserver((entries) => entries.forEach((e) => {
+      if (!e.isIntersecting) return;
+      e.target.classList.remove('waiting');
+      (e.target as HTMLElement).dataset.seen = '1';
+      appear.unobserve(e.target);
+    }), { rootMargin: '0px 0px -8% 0px' });
+    if (!reducedMotion) {
+      document.querySelectorAll<HTMLElement>('.project .media:not([data-seen])').forEach((el) => { el.classList.add('waiting'); appear.observe(el); });
+    }
+
+    // se a altura da página mudar, recalcula os pontos de disparo
+    let timer = 0, height = document.body.offsetHeight;
+    const resized = new ResizeObserver(() => {
+      if (document.body.offsetHeight === height) return;
+      height = document.body.offsetHeight;
+      clearTimeout(timer);
+      timer = window.setTimeout(() => ScrollTrigger.refresh(), 200);
+    });
+    resized.observe(document.body);
+    return () => { appear.disconnect(); resized.disconnect(); clearTimeout(timer); ctx.revert(); };
   }, deps);
 }
