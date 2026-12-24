@@ -1,5 +1,4 @@
 import type { PointerEvent } from 'react';
-import { juniorSince } from '../content';
 import { useI18n } from '../i18n';
 import { finePointer } from '../state';
 
@@ -20,7 +19,6 @@ function Reveal({ base, hidden, alt, className }: { base: string; hidden: string
 
 export default function About() {
   const { t } = useI18n();
-  const junior = Date.now() >= juniorSince.getTime();
   const story = t([
     'Desde pequeno sou apaixonado por jogos e tecnologia. Sempre tive um computador por perto e, em casa, era eu quem ia atrás de descobrir o problema e resolver. Decidi fazer disso a minha profissão. Hoje crio soluções que pessoas usam de verdade, e trabalhar com o que eu amo é uma grande satisfação.',
     'I have loved games and technology since I was a kid. There was always a computer nearby and, at home, I was the one who tracked down the problem and fixed it. I decided to make that my profession. Today I build solutions people actually use, and working with what I love is deeply rewarding.',
@@ -50,12 +48,6 @@ export default function About() {
             <div data-rise><dt>{t(['colaboradores atendidos pelo Colabora', 'employees served by Colabora'])}</dt><dd><span data-count="2000">2000</span>+</dd></div>
             <div data-rise><dt>{t(['projetos pessoais no ar', 'personal projects live'])}</dt><dd><span data-count="4">4</span></dd></div>
           </dl>
-          <p className="now" data-rise>
-            <b>{t(['Agora', 'Now'])}</b>
-            {junior
-              ? t(['Desenvolvedor Júnior na Unimed João Pessoa e estudante de Ciência da Computação no UNIPÊ.', 'Junior Developer at Unimed João Pessoa and Computer Science student at UNIPÊ.'])
-              : t(['Estagiário na Unimed João Pessoa, com efetivação como Desenvolvedor Júnior em 5 de janeiro de 2027. Cursando Ciência da Computação no UNIPÊ.', 'Intern at Unimed João Pessoa, joining full-time as a Junior Developer on January 5, 2027. Studying Computer Science at UNIPÊ.'])}
-          </p>
         </div>
       </div>
     </section>
