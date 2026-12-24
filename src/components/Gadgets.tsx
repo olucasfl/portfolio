@@ -46,7 +46,7 @@ const CODE: string[][] = [
 ];
 const SHOTS: [string, string][] = [
   ['Oratio', '/projects/oratio/slide1.webp'],
-  ['Weekly', '/projects/weekly.webp'],
+  ['Weekly', '/projects/weekly/slide1.webp'],
   ['Pulse', '/projects/pulse.webp'],
   ['NoCap', '/projects/nocap.webp'],
 ];

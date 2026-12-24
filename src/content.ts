@@ -70,7 +70,8 @@ export const projects: Project[] = [
       ['Tipos compartilhados entre front e API', 'Types shared between web and API'],
     ],
     stack: ['React', 'Fastify', 'TypeScript', 'PWA'],
-    image: '/projects/weekly.webp',
+    image: '/projects/weekly/slide1.webp',
+    gallery: ['slide1', 'slide2'].map((n) => `/projects/weekly/${n}.webp`),
     links: [{ label: live, url: 'https://weekly-mu-one.vercel.app/' }, { label: code, url: gh + 'weekly' }],
   },
   {
